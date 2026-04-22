@@ -1,290 +1,353 @@
-# MemoGrass - GitHub 잔디 스타일 메모 앱 프로젝트 계획
+# MemoGrass - 프로젝트 계획서
 
 ## Context
 
-풀스택 개발자 취업을 목표로, 서비스 개발의 기초(인증, DB설계, API설계, 테스트, CI/CD, 배포, 아키텍처)를 체계적으로 경험하기 위한 개인 프로젝트. GitHub 잔디처럼 메모 작성 이력을 히트맵으로 시각화하는 웹앱 & 모바일앱을 만든다.
+와이스(WYYYES) 소프트웨어 엔지니어 인턴 지원용 포트폴리오 프로젝트.
+윈도우+스마트폰에서 메모를 작성/확인/수정할 수 있는 크로스플랫폼 앱으로,
+메모 활동을 GitHub 잔디(contribution heatmap) 스타일로 시각화한다.
+채용공고 요구 기술(React, Node.js, TypeScript, Next.js, AWS, CI/CD)을 전부 활용하여
+기술 적합성을 직접 증명하는 것이 목표.
 
-## 기술 스택
+---
 
-| 영역 | 기술 |
-|------|------|
-| Backend | NestJS (TypeScript) |
-| Web Frontend | Next.js |
-| Mobile | React Native |
-| Database | PostgreSQL |
-| ORM | Prisma (타입 안전, 마이그레이션 관리 용이) |
-| Auth | JWT (Access/Refresh) + OAuth (Google, GitHub) |
-| Infra | Docker + AWS (ECS Fargate + RDS) |
-| CI/CD | GitHub Actions |
-| Monorepo | Turborepo + pnpm |
-| Testing | Jest, Supertest, React Testing Library, Detox(E2E) |
+## 아키텍처 개요
 
-## 프로젝트 구조
+```
+┌─────────────────────────────────────────────────────────┐
+│                      Client (PWA)                       │
+│          Next.js 14 App Router + TypeScript              │
+│  ┌─────────────┐  ┌──────────────┐  ┌───────────────┐  │
+│  │ Memo Editor  │  │ Heatmap View │  │ Dashboard     │  │
+│  │ (React)      │  │ (React+SVG)  │  │ (React)       │  │
+│  └──────┬───────┘  └──────┬───────┘  └──────┬────────┘  │
+│         └─────────────┬───┴─────────────────┘           │
+│                 React Query (TanStack)                   │
+└────────────────────────┬────────────────────────────────┘
+                         │ HTTPS (REST API)
+┌────────────────────────┴────────────────────────────────┐
+│              Server (Next.js API Routes)                 │
+│                   Node.js Runtime                        │
+│  ┌──────────┐  ┌──────────────┐  ┌───────────────────┐  │
+│  │ Auth      │  │ Memo CRUD    │  │ Heatmap Aggregation│ │
+│  │ (NextAuth │  │ Controller   │  │ Service            │ │
+│  │  Kakao/   │  │              │  │                    │ │
+│  │  Naver/   │  │              │  │                    │ │
+│  │  Apple)   │  │              │  │                    │ │
+│  └─────┬────┘  └──────┬───────┘  └──────┬────────────┘  │
+└────────┼───────────────┼────────────────┼───────────────┘
+         │               │                │
+┌────────┴───────────────┴────────────────┴───────────────┐
+│                                                          │
+│  Vercel (Next.js SSR 배포)                               │
+│                                                          │
+│  ┌──────────────────── AWS ────────────────────────────┐ │
+│  │  ┌──────────────┐  ┌──────────┐  ┌──────────────┐  │ │
+│  │  │ RDS          │  │ S3       │  │ CloudFront   │  │ │
+│  │  │ (PostgreSQL) │  │ (파일)   │  │ (CDN)        │  │ │
+│  │  └──────────────┘  └──────────┘  └──────────────┘  │ │
+│  └─────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────┘
+
+CI/CD: GitHub Actions → Lint/Test/Build → Vercel Deploy
+```
+
+---
+
+## 기술 스택 (채용공고 매핑)
+
+| 채용 요구        | 프로젝트 적용                              |
+|-----------------|------------------------------------------|
+| React           | Next.js 페이지/컴포넌트, Heatmap SVG 컴포넌트, shadcn/ui (Radix + Tailwind 기반) |
+| Node.js         | Next.js API Routes (서버 런타임)           |
+| TypeScript      | 전체 코드베이스 strict mode                 |
+| Next.js         | App Router, SSR, Proxy, API Routes        |
+| AWS             | RDS(PostgreSQL), S3(파일 저장), CloudFront(CDN) |
+| CI/CD           | GitHub Actions (lint→test→build→deploy)   |
+
+---
+
+## 디렉토리 구조
 
 ```
 memograss/
-├── turbo.json
-├── package.json
-├── packages/
-│   ├── shared/              # 공유 타입, 유틸, 상수
-│   │   ├── src/
-│   │   │   ├── types/       # Memo, User, HeatmapData 등 DTO/인터페이스
-│   │   │   ├── utils/       # 날짜 처리, 유효성 검사 등
-│   │   │   └── constants/   # API 경로, 에러 코드
-│   │   └── package.json
-│   └── ui/                  # 웹/모바일 공유 가능한 UI 로직 (hooks 등)
-├── apps/
-│   ├── api/                 # NestJS 백엔드
-│   │   ├── src/
-│   │   │   ├── auth/        # 인증 모듈 (JWT + OAuth)
-│   │   │   ├── memo/        # 메모 CRUD 모듈
-│   │   │   ├── user/        # 유저 모듈
-│   │   │   ├── heatmap/     # 히트맵 데이터 집계 모듈
-│   │   │   ├── common/      # Guards, Interceptors, Filters, Pipes
-│   │   │   └── prisma/      # Prisma 서비스, 마이그레이션
-│   │   ├── test/            # E2E 테스트
-│   │   └── Dockerfile
-│   ├── web/                 # Next.js 웹앱
-│   │   ├── src/
-│   │   │   ├── app/         # App Router 페이지
-│   │   │   ├── components/  # 히트맵, 메모에디터 등
-│   │   │   ├── hooks/       # 커스텀 훅
-│   │   │   └── lib/         # API 클라이언트, 인증 유틸
-│   │   └── Dockerfile
-│   └── mobile/              # React Native (Expo)
-│       ├── src/
-│       │   ├── screens/
-│       │   ├── components/
-│       │   ├── hooks/
-│       │   └── lib/
-│       └── app.json
-├── docker-compose.yml       # 로컬 개발용
 ├── .github/
-│   └── workflows/           # CI/CD 파이프라인
-└── infra/                   # AWS CDK 또는 Terraform
+│   └── workflows/
+│       ├── ci.yml              # PR: lint + test + build
+│       └── deploy.yml          # main push: Vercel deploy
+├── src/
+│   ├── app/                    # Next.js App Router
+│   │   ├── layout.tsx
+│   │   ├── page.tsx            # Landing / Dashboard
+│   │   ├── login/page.tsx
+│   │   ├── memo/
+│   │   │   ├── page.tsx        # 메모 목록
+│   │   │   ├── [id]/page.tsx   # 메모 상세/편집
+│   │   │   └── new/page.tsx    # 새 메모 작성
+│   │   └── heatmap/page.tsx    # 잔디 히트맵 전체보기
+│   ├── components/
+│   │   ├── ui/                 # shadcn/ui 컴포넌트 (button, input, textarea, label, card, dialog, dropdown-menu, tooltip 등)
+│   │   ├── memo/
+│   │   │   ├── MemoEditor.tsx      # 리치 텍스트 에디터
+│   │   │   ├── MemoCard.tsx        # 목록용 카드
+│   │   │   └── MemoSearchBar.tsx   # 검색/필터
+│   │   └── heatmap/
+│   │       ├── HeatmapGrid.tsx     # SVG 히트맵 (핵심 컴포넌트)
+│   │       ├── HeatmapCell.tsx     # 개별 셀
+│   │       ├── HeatmapTooltip.tsx  # 날짜+횟수 툴팁 (shadcn Tooltip)
+│   │       └── HeatmapLegend.tsx   # 색상 범례
+│   ├── lib/
+│   │   ├── db.ts               # Prisma client
+│   │   ├── auth.ts             # NextAuth config (Kakao/Naver/Apple)
+│   │   ├── utils.ts            # shadcn cn() 유틸
+│   │   └── s3.ts               # S3 upload helper
+│   ├── api/                    # API Route Handlers
+│   │   ├── auth/[...nextauth]/route.ts
+│   │   ├── memos/
+│   │   │   ├── route.ts        # GET (list), POST (create)
+│   │   │   └── [id]/route.ts   # GET, PUT, DELETE
+│   │   └── heatmap/
+│   │       └── route.ts        # GET (aggregated data)
+│   ├── hooks/
+│   │   ├── useMemos.ts         # React Query hooks
+│   │   └── useHeatmap.ts
+│   └── types/
+│       ├── memo.ts
+│       └── heatmap.ts
+├── prisma/
+│   ├── schema.prisma
+│   └── migrations/
+├── public/
+│   ├── manifest.json           # PWA manifest
+│   └── icons/
+├── next.config.ts
+├── tailwind.config.ts
+├── tsconfig.json
+├── package.json
+└── vitest.config.ts
 ```
 
-## DB 스키마 설계
+---
 
-```
-USER
-- id: uuid (PK)
-- email: string (UNIQUE)
-- password_hash: string (nullable, OAuth 유저)
-- nickname: string
-- profile_image_url: string
-- provider: string ("local" | "google" | "github")
-- provider_id: string (nullable)
-- created_at: timestamp
-- updated_at: timestamp
+## DB 스키마
 
-MEMO
-- id: uuid (PK)
-- user_id: uuid (FK → USER)
-- title: string
-- content: text
-- tags: string[]
-- memo_date: date (작성 대상 날짜, 히트맵용)
-- created_at: timestamp
-- updated_at: timestamp
+```prisma
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  name      String?
+  image     String?
+  memos     Memo[]
+  createdAt DateTime @default(now())
+}
 
-REFRESH_TOKEN
-- id: uuid (PK)
-- user_id: uuid (FK → USER)
-- token_hash: string
-- expires_at: timestamp
-- created_at: timestamp
+model Memo {
+  id        String   @id @default(cuid())
+  title     String
+  content   String   @db.Text
+  userId    String
+  user      User     @relation(fields: [userId], references: [id])
+  tags      Tag[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
 
-관계: USER 1:N MEMO, USER 1:N REFRESH_TOKEN
+model Tag {
+  id    String @id @default(cuid())
+  name  String @unique
+  memos Memo[]
+}
 ```
 
-**핵심 포인트:**
-- `memo_date` 필드를 별도로 두어 히트맵 집계 시 `created_at`이 아닌 사용자가 지정한 날짜 기준으로 표시
-- `tags`는 PostgreSQL 배열 타입 활용 (별도 테이블 불필요한 수준)
-- Refresh Token은 DB 저장으로 강제 로그아웃/토큰 폐기 지원
+---
 
-## 핵심 API 설계
+## 구현 단계 (4주 스프린트)
 
+### Week 1: 기반 구축
+
+**1. 프로젝트 초기화**
+- `npx create-next-app@latest memograss --typescript --tailwind --app --src-dir`
+- ESLint + Prettier 설정, `tsconfig.json` strict mode
+- Prisma 초기화 + PostgreSQL 스키마 정의
+
+**2. 인증 구현**
+- NextAuth.js + 카카오/네이버/Apple 소셜 로그인
+- 각 OAuth provider 직접 연동
+- Proxy로 보호 라우트 설정 (`src/proxy.ts` — Next.js 16부터 Middleware가 Proxy로 개명됨. `src/app/` 구조에선 proxy도 `src/` 안에 있어야 인식됨)
+
+**3. UI 기반 구축 (shadcn/ui)**
+- `npx shadcn@latest init -d -f` — Next.js + base-nova preset + neutral baseColor + Lucide 아이콘
+- 초기 컴포넌트: button, input, textarea, label, card, dialog, dropdown-menu, tooltip
+- `TooltipProvider`를 `src/app/providers.tsx`에 추가 (히트맵 셀 툴팁 기반)
+- Radix UI 접근성(키보드/스크린리더) 기본 제공 → 일본 서비스 대응 유리
+
+### Week 2: 핵심 기능
+
+**4. Memo CRUD API**
+- `src/api/memos/route.ts`: 목록 조회(페이지네이션, 검색), 생성
+- `src/api/memos/[id]/route.ts`: 상세, 수정, 삭제
+- Zod로 request body validation
+- React Query mutation/query hooks
+
+**5. Memo UI**
+- `MemoEditor.tsx`: Tiptap 기반 리치 텍스트 에디터 (마크다운 지원), shadcn `Textarea`/`Button` 활용
+- `MemoCard.tsx`: shadcn `Card` 기반 목록 카드 (제목, 미리보기, 날짜, 태그)
+- 메모 액션 메뉴: shadcn `DropdownMenu` (수정/삭제)
+- 삭제 확인: shadcn `Dialog`
+- 반응형 레이아웃: 모바일/데스크탑 대응
+
+**6. Heatmap API**
+- `src/api/heatmap/route.ts`: 날짜별 메모 수 집계
+  ```sql
+  SELECT DATE(created_at) as date, COUNT(*) as count
+  FROM memos WHERE user_id = ? AND created_at >= ?
+  GROUP BY DATE(created_at)
+  ```
+
+### Week 3: 히트맵 + PWA
+
+**7. HeatmapGrid 컴포넌트 (핵심 차별점)**
+- SVG 기반 53주 x 7일 그리드 렌더링
+- 색상 단계: 0(#ebedf0) → 1(#9be9a8) → 2(#40c463) → 3(#30a14e) → 4(#216e39)
+- 툴팁: shadcn `Tooltip` — 날짜 + "N개의 메모 작성"
+- 반응형: 모바일에서 가로 스크롤 또는 최근 6개월 표시
+
+**8. PWA 설정**
+- `next-pwa` 또는 `@ducanh2912/next-pwa` 패키지
+- `manifest.json`: 앱 이름, 아이콘, theme_color
+- Service Worker: 오프라인 캐싱 (최근 메모 로컬 저장)
+- 크로스플랫폼 달성: Windows(브라우저/PWA 설치) + 스마트폰(PWA 설치)
+
+### Week 4: AWS 배포 + CI/CD + 마무리
+
+**9. 배포 + AWS 인프라**
+- Vercel (Next.js SSR 배포)
+- AWS RDS PostgreSQL (Free Tier: db.t3.micro)
+- AWS S3 버킷 (첨부파일/이미지 저장)
+- AWS CloudFront (S3 앞단 CDN, 글로벌 배포)
+
+**10. GitHub Actions CI/CD**
+
+`.github/workflows/ci.yml`:
+```yaml
+name: CI
+on: [pull_request]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run type-check
+      - run: npm run test
+      - run: npm run build
 ```
-# Auth
-POST   /auth/signup              # 이메일 회원가입
-POST   /auth/login               # 이메일 로그인 → Access + Refresh Token
-POST   /auth/refresh             # Access Token 갱신
-POST   /auth/logout              # Refresh Token 폐기
-GET    /auth/google              # Google OAuth 시작
-GET    /auth/google/callback     # Google OAuth 콜백
-GET    /auth/github              # GitHub OAuth 시작
-GET    /auth/github/callback     # GitHub OAuth 콜백
 
-# User
-GET    /users/me                 # 내 프로필 조회
-PATCH  /users/me                 # 프로필 수정
-
-# Memo
-POST   /memos                    # 메모 생성
-GET    /memos                    # 메모 목록 (페이지네이션, 필터링)
-GET    /memos/:id                # 메모 상세
-PATCH  /memos/:id                # 메모 수정
-DELETE /memos/:id                # 메모 삭제
-
-# Heatmap
-GET    /heatmap?year=2026        # 연간 히트맵 데이터 (날짜별 메모 수)
-GET    /heatmap/:date            # 특정 날짜의 메모 목록
+`.github/workflows/deploy.yml`:
+```yaml
+name: Deploy
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: npm ci && npm run build
+      - uses: amondnet/vercel-action@v25
+        with:
+          vercel-token: ${{ secrets.VERCEL_TOKEN }}
+          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
+          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
+          vercel-args: '--prod'
 ```
 
-## 개발 로드맵 (10주, 2.5개월)
+**11. 테스트**
+- Vitest + React Testing Library
+- 핵심 테스트: HeatmapGrid 렌더링, Memo CRUD API, 인증 플로우
+- E2E: Playwright (로그인 → 메모 작성 → 히트맵 반영 확인)
 
-### Phase 1: 기반 구축 (Week 1-2)
+---
 
-**목표:** 개발 환경과 프로젝트 뼈대를 잡는다.
+## 검증 방법
 
-| 작업 | 학습 포인트 |
-|------|------------|
-| Turborepo + pnpm workspace 설정 | 모노레포 의존성 관리, 빌드 캐싱 |
-| NestJS 모듈 구조 설계 | DI, 모듈 시스템, 레이어드 아키텍처 |
-| Prisma 스키마 정의 + 마이그레이션 | DB 마이그레이션 전략, 스키마 버전 관리 |
-| Docker Compose로 PostgreSQL + API | 컨테이너 네트워킹, 환경변수 관리 |
-| ESLint + Prettier + Husky + lint-staged | 코드 품질 자동화, Git hooks |
+1. **로컬 개발**: `npm run dev` → 메모 CRUD + 히트맵 동작 확인
+2. **타입 체크**: `npx tsc --noEmit` 에러 0건
+3. **린트**: `npm run lint` 통과
+4. **테스트**: `npm run test` 전체 통과
+5. **빌드**: `npm run build` 성공
+6. **PWA**: Chrome DevTools > Application > Manifest/Service Worker 확인
+7. **크로스플랫폼**: 데스크탑 브라우저 + 모바일 브라우저에서 PWA 설치 테스트
+8. **CI/CD**: PR 생성 시 CI 파이프라인 자동 실행 + main 머지 시 자동 배포
+9. **배포 확인**: Vercel 배포 URL에서 전체 플로우 동작 확인
 
-**검증:**
-- [ ] `pnpm dev`로 API(3000) + Web(3001) + PostgreSQL(5432) 모두 기동 확인
-- [ ] `curl http://localhost:3000/health` → `{ "status": "ok", "db": "connected" }` 응답
-- [ ] Prisma Studio에서 DB 테이블 생성 확인
-- [ ] `pnpm lint` + `pnpm format:check` 동작
-- [ ] Git commit 시 Husky pre-commit hook이 lint-staged 실행
+---
 
-### Phase 2: 인증 시스템 (Week 3-4)
+## 기술 블로그 시리즈 계획
 
-**목표:** 실무 수준의 인증/인가 시스템을 직접 구현한다.
+### 한국어 블로그 (개인 블로그 / velog)
 
-| 작업 | 학습 포인트 |
-|------|------------|
-| bcrypt 해싱 + JWT 발급 | 비밀번호 보안, 토큰 기반 인증 원리 |
-| Access Token (15분) + Refresh Token (7일) | 토큰 수명 전략, 자동 갱신 플로우 |
-| Passport.js + Google/GitHub Strategy | OAuth 2.0 플로우, Strategy 패턴 |
-| Custom Guard + Decorator | NestJS의 Guard/Decorator 활용 |
-| 테스트 작성 | 인증 로직 단위테스트, API 통합테스트 |
+채용 우대사항과 매칭하여, 프로젝트 개발 과정을 기술 블로그로 연재.
 
-**인증 플로우:**
-```
-[이메일 로그인]
-Client → POST /auth/login (email, pw)
-       ← { accessToken, refreshToken }
-       → (15분 후) POST /auth/refresh (refreshToken)
-       ← { newAccessToken }
+| #  | 제목 | 핵심 키워드 | 채용 매칭 |
+|----|------|-----------|----------|
+| 1  | **Next.js 14 App Router로 풀스택 메모 앱 시작하기** — 프로젝트 구조, App Router vs Pages Router, Server/Client Component 구분 | Next.js, React, TypeScript | Next.js |
+| 2  | **TypeScript Strict Mode 실전기** — strict 설정별 효과, Zod와 결합한 런타임+컴파일타임 타입 안전성, Prisma 타입 자동생성 활용 | TypeScript | TypeScript |
+| 3  | **NextAuth.js로 카카오/네이버/Apple 소셜 로그인 구현하기** — 복수 OAuth provider 통합, JWT 세션 전략, Proxy 보호 라우트 | Next.js, OAuth | Next.js |
+| 4  | **React로 GitHub 잔디 히트맵 만들기** — SVG 그리드 렌더링, 색상 스케일 알고리즘, 반응형 처리, 성능 최적화(memo, useMemo) | React | React |
+| 5  | **Next.js API Routes + Prisma로 REST API 설계** — Route Handler 패턴, Prisma ORM, 에러 핸들링, 페이지네이션 | Node.js, Next.js | Node.js |
+| 6  | **PWA로 크로스플랫폼 달성하기** — manifest.json, Service Worker, 오프라인 캐싱 전략, 설치 프롬프트 | React, Next.js | React |
+| 7  | **AWS S3 + CloudFront로 파일 스토리지 구축하기** — S3 presigned URL 업로드, CloudFront CDN 구성, RDS PostgreSQL 운영 | AWS | AWS |
+| 8  | **GitHub Actions로 CI/CD 파이프라인 구축** — PR 자동 체크(lint/test/build), main 브랜치 자동 배포, 캐싱으로 빌드 시간 단축 | CI/CD | CI/CD |
 
-[OAuth 로그인]
-Client → GET /auth/google
-       → Google 동의 화면
-       → GET /auth/google/callback (code)
-       ← Redirect with tokens (쿠키 또는 query)
-```
+### 일본어 블로그 (Zenn)
 
-**검증:**
-- [ ] 회원가입: 이메일+비밀번호로 가입 → DB에 password_hash 저장 확인 (평문 아님)
-- [ ] 로그인: 올바른 자격증명 → Access Token + Refresh Token 반환
-- [ ] 토큰 갱신: Access Token 만료 후 → Refresh Token으로 새 Access Token 발급
-- [ ] 토큰 검증 실패: 만료/변조된 토큰 → 401 응답
-- [ ] OAuth: Google/GitHub 로그인 → 기존 이메일과 동일 시 계정 연동
-- [ ] 로그아웃: Refresh Token DB에서 삭제 → 해당 토큰으로 갱신 시도 시 실패
-- [ ] 테스트: `pnpm test --filter=api` → 인증 관련 테스트 전부 통과
+동일 프로젝트를 일본어로 Zenn에 연재. 일본 개발자 커뮤니티 타겟.
+단순 번역이 아닌, 일본 개발 문화/관습에 맞게 재구성.
 
-### Phase 3: 핵심 기능 (Week 5-6)
+| #  | タイトル | 核心キーワード | 採用マッチ |
+|----|---------|-------------|----------|
+| 1  | **Next.js 14 App Routerでフルスタックメモアプリを作る** — プロジェクト構成、App Router vs Pages Router、SC/CC使い分け | Next.js, React, TypeScript | Next.js |
+| 2  | **TypeScript Strict Modeを実務で使いこなす** — strict設定の効果、Zodとの併用、Prisma型自動生成の活用 | TypeScript | TypeScript |
+| 3  | **NextAuth.jsでカカオ/Naver/Apple認証を実装する** — 複数OAuthプロバイダー統合、JWTセッション管理、Proxy保護 | Next.js, OAuth | Next.js |
+| 4  | **ReactでGitHub風コントリビューションヒートマップを実装する** — SVGグリッド描画、カラースケール、レスポンシブ対応、パフォーマンス最適化 | React | React |
+| 5  | **Next.js Route Handlers + PrismaでREST API設計** — ルートハンドラーパターン、ORM活用、ページネーション実装 | Node.js, Next.js | Node.js |
+| 6  | **PWAでクロスプラットフォーム対応する方法** — マニフェスト設定、Service Worker、オフラインキャッシュ戦略 | React, Next.js | React |
+| 7  | **AWS S3 + CloudFrontでファイルストレージを構築する** — S3 presigned URLアップロード、CloudFront CDN構成、RDS PostgreSQL運用 | AWS | AWS |
+| 8  | **GitHub ActionsでCI/CDパイプラインを構築する** — PR自動チェック、自動デプロイ、キャッシュによるビルド高速化 | CI/CD | CI/CD |
 
-**목표:** 메모 CRUD와 히트맵 집계를 구현한다.
+### 블로그 연재 전략
 
-| 작업 | 학습 포인트 |
-|------|------------|
-| 메모 CRUD (Service → Controller → DTO) | DTO 검증 (class-validator), 레이어 분리 |
-| 커서 기반 페이지네이션 | offset vs cursor 페이지네이션 차이와 장단점 |
-| 히트맵 집계 쿼리 | SQL GROUP BY + COUNT, 날짜 기반 집계 |
-| Swagger 자동 생성 | @nestjs/swagger 데코레이터로 API 문서화 |
-| Exception Filter + Interceptor | 전역 에러 처리, 응답 포맷 통일 |
+- **발행 순서**: 프로젝트 진행 순서와 동일하게 (1→8 순차 발행)
+- **발행 주기**: 주 2회 (한국어 월, 일본어 목)
+- **한국어↔일본어 차이점**:
+  - 한국어: 실전 경험 중심, "~해봤습니다" 톤, 코드 주석 한국어
+  - 일본어: 체계적 설명 중심, "です/ます" 톤, Zenn의 Book/Article 형식 활용
+- **SEO 전략**: 각 글에 채용공고 키워드(React, Next.js, AWS, CI/CD, TypeScript) 자연스럽게 포함
+- **상호 링크**: 한국어 글 하단에 일본어 Zenn 링크, 일본어 글에 GitHub 레포 링크
 
-**히트맵 집계 쿼리 (핵심):**
-```sql
-SELECT memo_date, COUNT(*) as count
-FROM memo
-WHERE user_id = $1
-  AND memo_date BETWEEN '2026-01-01' AND '2026-12-31'
-GROUP BY memo_date
-ORDER BY memo_date;
-```
-→ `{ "2026-04-15": 3, "2026-04-14": 1, ... }` 형태로 반환
+---
 
-**검증:**
-- [ ] Swagger UI에서 메모 생성/조회/수정/삭제 전부 동작
-- [ ] 다른 유저의 메모에 접근 시도 → 403 응답
-- [ ] 빈 제목, 미래 날짜 등 잘못된 입력 → 적절한 400 에러 메시지
-- [ ] 메모 20개 이상 생성 후 → 커서 기반 페이지네이션 정상 동작
-- [ ] `/heatmap?year=2026` → 메모 작성한 날짜에 올바른 count 반환
-- [ ] 테스트 커버리지 80% 이상
+## 구현 시작 순서
 
-### Phase 4: 프론트엔드 (Week 7-8)
+1. ~~`npx create-next-app` + ESLint/Prettier/Tailwind 설정~~ ✅ (2026-04-16)
+2. ~~Prisma 스키마 + 로컬 PostgreSQL (Docker)~~ ✅ (2026-04-16)
+3. ~~NextAuth 카카오 인증 + Proxy 보호 라우트~~ ✅ (2026-04-21) — 네이버/Apple은 선택적 확장
+4. ~~shadcn/ui 도입 (base-nova + neutral + Lucide, 초기 8개 컴포넌트)~~ ✅ (2026-04-21)
+5. Memo CRUD API + UI ← **다음 작업**
+6. HeatmapGrid 컴포넌트
+7. PWA 설정
+8. Vitest + Playwright 테스트
+9. GitHub Actions CI/CD
+10. Vercel 배포 + AWS RDS/S3/CloudFront 연동
 
-**목표:** 웹과 모바일에서 동작하는 UI를 구현한다.
-
-**웹 (Next.js):**
-- App Router 기반 페이지 구성
-- 인증 상태 관리 (쿠키 기반 또는 zustand/tanstack-query)
-- 히트맵 컴포넌트: SVG 기반 그리드 직접 구현
-- 메모 에디터: 기본 textarea → 추후 리치 에디터 확장 가능하도록
-
-**모바일 (React Native + Expo):**
-- Expo Router로 네비게이션 구성
-- SecureStore로 토큰 저장
-- 히트맵: react-native-svg로 구현
-- 공유 타입/상수는 `packages/shared`에서 import
-
-**주요 화면:**
-1. 로그인/회원가입 화면
-2. 메인 화면 (히트맵 + 오늘의 메모)
-3. 메모 작성/수정 화면
-4. 메모 목록/검색 화면
-5. 날짜별 메모 상세 화면
-6. 프로필/설정 화면
-
-**검증:**
-- [ ] 웹 E2E: 회원가입 → 로그인 → 메모 작성 → 히트맵에 잔디 반영 → 날짜 클릭 → 메모 목록
-- [ ] 토큰 자동 갱신: 15분 이상 사용 시 자동 갱신
-- [ ] 모바일 E2E: Expo Go에서 동일 시나리오 동작
-- [ ] 반응형: 모바일/태블릿/데스크탑 레이아웃
-- [ ] shared 패키지 타입 변경 시 웹+모바일 양쪽에서 타입 에러 감지
-
-### Phase 5: DevOps & 배포 (Week 9-10)
-
-**목표:** 컨테이너화부터 AWS 배포, CI/CD 자동화까지 경험한다.
-
-| 작업 | 학습 포인트 |
-|------|------------|
-| Multi-stage Dockerfile | 이미지 최적화, 빌드 vs 런타임 분리 |
-| GitHub Actions (lint → test → build → deploy) | CI/CD 파이프라인 설계 |
-| AWS ECR + ECS Fargate | 컨테이너 오케스트레이션, 서버리스 컨테이너 |
-| RDS PostgreSQL | 관리형 DB, 백업/복원 전략 |
-| ALB + Route 53 | 로드밸런싱, 도메인/HTTPS 설정 |
-| CloudWatch 로그 + 알람 | 운영 모니터링 기초 |
-
-**검증:**
-- [ ] `docker-compose up`으로 프로덕션과 동일한 환경 로컬 기동
-- [ ] PR 생성 시 GitHub Actions에서 lint → test → build 자동 실행
-- [ ] main 브랜치 push → ECR 이미지 빌드 → ECS 자동 배포
-- [ ] 배포 중 기존 요청이 끊기지 않음 (rolling update)
-- [ ] CloudWatch에서 API 에러율, 응답 시간 대시보드 확인
-- [ ] 실제 도메인(HTTPS)에서 End-to-End 동작
-
-## 포트폴리오: 기술 블로그 시리즈 (총 10편)
-
-| # | Phase | 주제 |
-|---|-------|------|
-| 1 | 1 | 모노레포, 왜 Turborepo를 선택했나 |
-| 2 | 1 | Docker Compose로 개발 환경 통일하기 |
-| 3 | 2 | JWT 인증을 직접 구현하며 배운 것들 |
-| 4 | 2 | OAuth 2.0 플로우를 직접 구현하며 이해한 것 |
-| 5 | 3 | 메모 앱 DB 스키마 설계 과정 |
-| 6 | 3 | offset vs cursor 페이지네이션, 직접 비교해보니 |
-| 7 | 4 | GitHub 잔디를 SVG로 직접 그리기 |
-| 8 | 4 | Next.js + React Native 모노레포에서 코드 공유하기 |
-| 9 | 5 | GitHub Actions로 CI/CD 파이프라인 구축한 과정 |
-| 10 | 5 | 개인 프로젝트를 AWS에 배포하며 배운 것들 |
-
-**작성 원칙:** 문제 상황 → 시도한 방법들 → 최종 선택 이유 → 회고 순서. 삽질 과정도 솔직하게 기록.
+### 참고사항
+- Docker PostgreSQL 포트: 5433 (로컬 PostgreSQL이 5432 점유 중이라 변경)
+- Next.js 16부터 `middleware.ts` → `proxy.ts`로 파일명 개명됨 (기능은 동일). `src/app/` 구조라면 `src/proxy.ts`에 두어야 함 (루트에 두면 조용히 인식 안 됨)
+- shadcn/ui 추가 컴포넌트 설치: `npx shadcn@latest add <name>` — React 19 peer dep 충돌은 CLI가 자동 처리
+- Node 22.12.0 사용 중. `@inquirer/*` 패키지 일부가 22.13+ 요구하지만 실행엔 지장 없음 (추후 22.13+로 업그레이드 권장)
